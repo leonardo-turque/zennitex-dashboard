@@ -39,7 +39,7 @@ public class GlobalExceptionHandler {
 				.status(HttpStatus.INTERNAL_SERVER_ERROR)
 				.body(new ErrorResponseDTO(
 						HttpStatus.INTERNAL_SERVER_ERROR.value(),
-						"Erro interno ao processar autenticação: " + ex.getMessage(),
+						"Erro interno ao processar a requisição: " + ex.getMessage(),
 						request.getRequestURI()
 				));
 	}

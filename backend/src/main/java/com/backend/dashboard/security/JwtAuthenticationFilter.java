@@ -50,9 +50,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			if (!jwtService.isTokenExpired(jwt)
 					&& SecurityContextHolder.getContext().getAuthentication() == null) {
 				String email = jwtService.extractEmail(jwt);
+				String instancia = jwtService.extractInstancia(jwt);
 
+				JwtPrincipal principal = new JwtPrincipal(email, instancia);
 				UsernamePasswordAuthenticationToken authentication =
-						new UsernamePasswordAuthenticationToken(email, null, Collections.emptyList());
+						new UsernamePasswordAuthenticationToken(principal, null, Collections.emptyList());
 				authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
 				SecurityContextHolder.getContext().setAuthentication(authentication);
 			}

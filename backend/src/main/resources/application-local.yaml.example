@@ -1,0 +1,33 @@
+# Copie para application-local.yaml (gitignored) e preencha os valores.
+# Nunca commite credenciais reais.
+
+server:
+  port: 8080
+
+spring:
+  mongodb:
+    host: 127.0.0.1
+    port: 27017
+    database: zennitex_dashboard
+    username: mongodb
+    password: change-me
+    authentication-database: admin
+
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/zennitex_dashboard
+    username: postgres
+    password: change-me
+    driver-class-name: org.postgresql.Driver
+
+application:
+  security:
+    jwt:
+      # Base64, mínimo 256 bits — gere um valor próprio
+      secret-key: CHANGE_ME_BASE64_SECRET_KEY_AT_LEAST_32_BYTES
+      expiration: 86400000
+  datasource:
+    postgres:
+      url: jdbc:postgresql://127.0.0.1:5432/postgres
+      username: postgres
+      password: change-me
+      driver-class-name: org.postgresql.Driver
