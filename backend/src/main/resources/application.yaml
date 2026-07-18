@@ -4,13 +4,18 @@ server:
     include-message: always
     include-binding-errors: always
 
+
 spring:
   application:
     name: dashboard
 
-  data:
-    mongodb:
-      uri: mongodb://${MONGO_USERNAME:mongodb}:${MONGO_PASSWORD:2ffBP2SLzwwJP37x}@144.91.116.147:27017/zennitex_dashboard?authSource=admin
+  mongodb:
+    host: 144.91.116.147
+    port: 27017
+    database: zennitex_dashboard
+    username: ${MONGO_USERNAME:mongodb}
+    password: ${MONGO_PASSWORD:2ffBP2SLzwwJP37x}
+    authentication-database: admin
 
   datasource:
     url: jdbc:postgresql://144.91.116.147:35432/zennitex_dashboard?createDatabaseIfNotExist=true&serverTimezone=UTC
