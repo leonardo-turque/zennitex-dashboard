@@ -82,7 +82,7 @@ export function MessagesAreaChart({
   const tickFormatter = xKind === "date" ? formatChartDate : formatChartHour;
 
   return (
-    <div className={`w-full ${heightClassName}`}>
+    <div className={`w-full min-w-0 ${heightClassName}`}>
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={data}

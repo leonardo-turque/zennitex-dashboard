@@ -1,0 +1,3 @@
+# Ignore local env used by compose
+.env
+*.override.yml

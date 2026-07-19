@@ -1,109 +1,98 @@
 # Zennitex Dashboard
 
-Monorepo do painel de métricas de atendimento da AI no WhatsApp.
+Painel multi-tenant de atendimento WhatsApp: métricas, bloqueios e rastreio de pedidos.
 
 | Camada | Stack | Pasta |
 |--------|--------|--------|
-| API | Spring Boot (Java), JWT, JPA | `backend/` |
-| Web | Next.js (TypeScript), App Router | `frontend/` |
+| API | Spring Boot 4 · Java 26 · JWT · JPA | [`backend/`](./backend) |
+| Web | Next.js 16 · React 19 · TypeScript | [`frontend/`](./frontend) |
+| Infra | Docker Compose | [`infra/docker/`](./infra/docker) |
+| Docs | Arquitetura + contratos | [`docs/`](./docs) |
 
-Release atual: [`v0.2.0`](https://github.com/leonardo-turque/zennitex-dashboard/releases/tag/v0.2.0)
+**Release:** [`v0.3.0`](https://github.com/leonardo-turque/zennitex-dashboard/releases/tag/v0.3.0)
 
-## O que faz
+## Funcionalidades
 
-- Login manual (email + instância) e login Google
-- Dashboard autenticado com KPIs e séries (30 dias, 7 dias, 24 horas)
-- Dados de mensagens filtrados pela claim `instancia` do JWT
-- Fallback histórico quando a janela recente está vazia
+- Autenticação manual e Google (JWT + cookie httpOnly)
+- **Visão Geral** — KPIs e séries (30d / 7d / 24h) a partir de `historico_mensagens`
+- **Bloqueio de Atendimento** — CRUD com par BR (com/sem 9)
+- **Rastreios** — pedidos por CPF (Melhor Envio / Correios), página pública `/r/{token}` e API aberta `cpf` + `instancia`
 
-Contrato frontend ↔ backend: [`docs/sync.md`](docs/sync.md)
+## Documentação
 
-## Pré-requisitos
+Comece por [`docs/README.md`](./docs/README.md).
 
-- Java 26+ e Maven Wrapper (`backend/mvnw`)
-- Node.js 20+ (recomendado)
-- PostgreSQL (app + histórico de mensagens)
-- MongoDB (usuários / auth, conforme configuração)
+| Doc | Assunto |
+|-----|---------|
+| [architecture.md](./docs/architecture.md) | Arquitetura |
+| [environment.md](./docs/environment.md) | Env front vs back |
+| [docker.md](./docs/docker.md) | Deploy Docker |
+| [sync.md](./docs/sync.md) | Contrato HTTP |
+| [security.md](./docs/security.md) | Segurança |
+| [git-workflow.md](./docs/git-workflow.md) | Branches / PRs / tags |
 
-## Setup rápido
+## Quick start (local)
 
-### 1. Backend
+### Backend
 
 ```bash
 cd backend
 cp src/main/resources/application-local.yaml.example \
    src/main/resources/application-local.yaml
-# Edite application-local.yaml com host, credenciais e JWT_SECRET_KEY
+# preencha DB, JWT, MELHOR_ENVIO_ACCESS_TOKEN
 ./mvnw spring-boot:run
 ```
 
-O profile padrão é `local` (arquivo local **não** versionado). Em produção, use variáveis de ambiente e `SPRING_PROFILES_ACTIVE=prod`.
-
-Variáveis principais (quando não usar o profile `local`):
-
-| Variável | Uso |
-|----------|-----|
-| `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | Postgres da aplicação |
-| `POSTGRES_HISTORICO_URL` | Postgres do `historico_mensagens` |
-| `MONGO_HOST` / `MONGO_USERNAME` / `MONGO_PASSWORD` | MongoDB |
-| `JWT_SECRET_KEY` | Chave HMAC Base64 (≥ 256 bits) |
-
-API: `http://localhost:8080`
-
-### 2. Frontend
+### Frontend
 
 ```bash
 cd frontend
 cp .env.example .env
-# Preencha NEXT_PUBLIC_* e Google OAuth
 npm install
 npm run dev
 ```
 
-App: `http://localhost:3000`
+- App: http://localhost:3000  
+- API: http://localhost:8080  
 
-**Nunca** committe `.env` ou `application-local.yaml`.
-
-## Scripts úteis
+## Quick start (Docker)
 
 ```bash
-# Backend
-cd backend && ./mvnw test
-cd backend && ./mvnw spring-boot:run
-
-# Frontend
-cd frontend && npm run lint
-cd frontend && npm run build
+cp infra/docker/.env.example infra/docker/.env
+# edite hosts e secrets
+docker compose -f infra/docker/docker-compose.yml --env-file infra/docker/.env up --build
 ```
 
-## Fluxo Git (profissional)
-
-Não fazemos push direto na `main` com código de feature.
-
-| Quando | O quê |
-|--------|--------|
-| Trabalho do dia a dia | Branch `feat/…`, `fix/…`, `chore/…` |
-| Revisar / integrar | **Pull Request** → `main` |
-| Depois do merge | `main` recebe o código estável |
-| Release | Tag anotada (`vX.Y.Z`) + GitHub Release |
-
-A `main` existe como branch padrão e estável: é o **destino** dos PRs, não o lugar onde se desenvolve.
-
-## Segurança
-
-- Secrets só em env / arquivos locais gitignored
-- Exemplos versionados: `frontend/.env.example`, `backend/.../application-local.yaml.example`
-- Build (`backend/target/`, `frontend/.next/`, `node_modules/`) fora do Git
+Detalhes: [`docs/docker.md`](./docs/docker.md)
 
 ## Estrutura
 
 ```
 zennitex-dashboard/
-├── backend/          # Spring Boot API
-├── frontend/         # Next.js app
-├── docs/             # Contratos e notas
+├── backend/                 # Spring Boot API
+│   ├── Dockerfile
+│   └── src/main/java/.../   # auth, dashboard, bloqueio, rastreio
+├── frontend/                # Next.js App Router
+│   ├── Dockerfile
+│   └── app/dashboard/       # overview, bloqueio, rastreios
+├── infra/docker/            # compose + .env.example
+├── docs/                    # documentação
 └── README.md
 ```
+
+## Git (profissional)
+
+- Desenvolver em `feat/*` — **nunca** push direto na `main`
+- Integrar via Pull Request
+- Release com tag anotada (`vX.Y.Z`)
+
+Ver [`docs/git-workflow.md`](./docs/git-workflow.md).
+
+## Segurança
+
+- Secrets fora do Git
+- Tokens Melhor Envio / Correios **somente no backend**
+- Exemplos: `*.example`
 
 ## Licença
 

@@ -178,15 +178,15 @@ export default function LoginPage() {
         </p>
       </aside>
 
-      <section className="flex flex-1 items-center justify-center bg-[var(--color-surface)] px-6 py-12 sm:px-10">
+      <section className="flex flex-1 items-center justify-center bg-[var(--color-surface)] px-4 py-10 sm:px-10 sm:py-12">
         <div className="w-full max-w-[400px]">
-          <div className="mb-10 lg:hidden">
+          <div className="mb-8 sm:mb-10 lg:hidden">
             <p className="text-sm font-medium tracking-[0.18em] text-[var(--color-accent)] uppercase">
               Zennitex
             </p>
           </div>
 
-          <header className="mb-8">
+          <header className="mb-6 sm:mb-8">
             <h2 className="font-[family-name:var(--font-fraunces)] text-2xl font-semibold tracking-tight text-[var(--color-text)] sm:text-3xl">
               Entrar na conta
             </h2>

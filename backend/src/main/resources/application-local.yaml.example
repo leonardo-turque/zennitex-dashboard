@@ -31,3 +31,16 @@ application:
       username: postgres
       password: change-me
       driver-class-name: org.postgresql.Driver
+  public-app-base-url: http://localhost:3000
+  tracking:
+    melhor-envio:
+      base-url: https://melhorenvio.com.br
+      # OAuth access_token com scope shipping-tracking (e orders-read para search)
+      access-token: CHANGE_ME_MELHOR_ENVIO_ACCESS_TOKEN
+      user-agent: Zennitex Dashboard (contato@empresa.com)
+    correios:
+      # Opcional — API SRO exige usuário Meu Correios + código de acesso CWS
+      token-base-url: https://api.correios.com.br/token
+      rastro-base-url: https://api.correios.com.br/srorastro
+      usuario: ""
+      codigo-acesso: ""

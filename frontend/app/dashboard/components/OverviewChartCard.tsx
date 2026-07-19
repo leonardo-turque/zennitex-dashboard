@@ -20,10 +20,10 @@ export function OverviewChartCard({
   xKind,
 }: OverviewChartCardProps) {
   return (
-    <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h2 className="font-[family-name:var(--font-fraunces)] text-xl font-semibold tracking-tight text-slate-900">
+    <section className="min-w-0 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6">
+      <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="font-[family-name:var(--font-fraunces)] text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
             {title}
           </h2>
           {description ? (

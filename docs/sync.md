@@ -95,3 +95,115 @@ Response `200`:
 | Login manual | `POST` | `/api/v1/auth/login/manual` |
 | Login Google (após OAuth Next) | `POST` | `/api/v1/auth/login/google` |
 | Visão Geral (`getDashboardOverview`) | `GET` | `/api/v1/dashboard/overview` |
+| Bloqueios (`listBloqueios`) | `GET` | `/api/v1/bloqueio` |
+| Criar bloqueio (`createBloqueio`) | `POST` | `/api/v1/bloqueio` |
+| Excluir bloqueio (par com/sem 9) | `DELETE` | `/api/v1/bloqueio/{telefone}` |
+
+## Bloqueio de Atendimento
+
+Tabela: `bloqueio_atendimento` (database `postgres`, mesmo DS de `historico_mensagens`).
+
+### `GET /api/v1/bloqueio`
+
+- Auth: Bearer JWT (`instancia` do token).
+- Lista **deduplicada**: só a variante **com 9 adicional** (BR) por número lógico.
+
+Response `200`:
+
+```json
+{
+  "items": [
+    { "telefone": "5541984036057", "instancia": "Clicars" }
+  ]
+}
+```
+
+### `POST /api/v1/bloqueio`
+
+Body:
+
+```json
+{ "telefone": "+554184036057" }
+```
+
+- Cria **2 linhas** para BR (com 9 e sem 9), `atendente = true`.
+- Outros países: 1 linha.
+- `409` se já existir qualquer variante do par.
+
+### `DELETE /api/v1/bloqueio/{telefone}`
+
+- Remove o **par completo** (com 9 e sem 9) da instância do JWT.
+- `204` sucesso; `404` se nada for removido.
+
+## Rastreios
+
+Tabela JPA: `rastreios` (database principal `zennitex_dashboard`).
+
+### Auth (JWT + instancia)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/rastreios` | Lista pedidos da instancia |
+| `POST` | `/api/v1/rastreios` | Cria pedido |
+| `GET` | `/api/v1/rastreios/{id}` | Detalhe + snapshot ao vivo (Melhor Envio / Correios) |
+| `DELETE` | `/api/v1/rastreios/{id}` | Remove pedido |
+
+`POST` body:
+
+```json
+{
+  "cpf": "12345678901",
+  "clienteNome": "Maria Silva",
+  "transportadora": "MELHOR_ENVIO",
+  "codigoRastreio": "ME23002OWZ7BR",
+  "produtoNome": "Kit premium"
+}
+```
+
+`transportadora`: `MELHOR_ENVIO` | `CORREIOS`.
+
+**Melhor Envio (oficial):**
+- Resolve etiqueta: `GET /api/v2/me/orders/search?q=`
+- Status: `POST /api/v2/me/shipment/tracking` com UUID da etiqueta (`orders[]`, ≥ 36 chars)
+- Aceita UUID ou código de rastreio no cadastro
+- Env: `MELHOR_ENVIO_ACCESS_TOKEN` (+ `User-Agent` obrigatório)
+
+**Correios (oficial SRO):**
+- Token: `POST /token/v1/autentica` (Basic usuario:codigo-acesso)
+- Rastro: `GET /srorastro/v1/objetos/{codigo}?resultado=T`
+- Env: `CORREIOS_USUARIO`, `CORREIOS_CODIGO_ACESSO` (opcional até configurar)
+
+### Público (sem JWT)
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/public/rastreios?cpf=&instancia=` | Todos os pedidos do CPF na instancia + links |
+| `GET` | `/api/v1/public/rastreios/share/{shareToken}` | Detalhe para página `/r/{token}` |
+
+Exemplo resposta aberta:
+
+```json
+{
+  "cpf": "12345678901",
+  "instancia": "Clicars",
+  "pedidos": [
+    {
+      "id": "...",
+      "clienteNome": "Maria Silva",
+      "transportadora": "MELHOR_ENVIO",
+      "codigoRastreio": "ME23002OWZ7BR",
+      "produtoNome": "Kit premium",
+      "shareToken": "abc...",
+      "shareUrl": "http://localhost:3000/r/abc...",
+      "sharePath": "/r/abc...",
+      "tracking": { "status": "posted", "statusLabel": "Postado", "events": [] }
+    }
+  ]
+}
+```
+
+| UI | Rota frontend |
+|---|---|
+| Lista / criar | `/dashboard/rastreios` |
+| Detalhe autenticado | `/dashboard/rastreios/{id}` |
+| Página compartilhável | `/r/{shareToken}` |

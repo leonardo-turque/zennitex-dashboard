@@ -51,3 +51,14 @@ application:
       username: ${DB_USERNAME}
       password: ${DB_PASSWORD}
       driver-class-name: org.postgresql.Driver
+  public-app-base-url: ${PUBLIC_APP_BASE_URL:http://localhost:3000}
+  tracking:
+    melhor-envio:
+      base-url: ${MELHOR_ENVIO_BASE_URL:https://melhorenvio.com.br}
+      access-token: ${MELHOR_ENVIO_ACCESS_TOKEN:}
+      user-agent: ${MELHOR_ENVIO_USER_AGENT:Zennitex Dashboard (contato@zennitex.local)}
+    correios:
+      token-base-url: ${CORREIOS_TOKEN_BASE_URL:https://api.correios.com.br/token}
+      rastro-base-url: ${CORREIOS_RASTRO_BASE_URL:https://api.correios.com.br/srorastro}
+      usuario: ${CORREIOS_USUARIO:}
+      codigo-acesso: ${CORREIOS_CODIGO_ACESSO:}
