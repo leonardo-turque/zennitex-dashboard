@@ -52,5 +52,5 @@ docker compose -f infra/docker/docker-compose.yml --env-file infra/docker/.env l
 
 - `SPRING_PROFILES_ACTIVE=prod` no container backend
 - Não monte `application-local.yaml` em produção
-- Para sandbox Melhor Envio: `MELHOR_ENVIO_BASE_URL=https://sandbox.melhorenvio.com.br`
+- Melhor Envio usa sempre a API de produção (`https://melhorenvio.com.br`)
 - CORS do backend libera `http://localhost:3000` por padrão; ajuste em `SecurityConfig` se usar outro domínio

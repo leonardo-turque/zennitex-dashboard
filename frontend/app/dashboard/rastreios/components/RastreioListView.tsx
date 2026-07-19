@@ -16,7 +16,7 @@ function formatCpf(cpf: string): string {
 }
 
 function carrierLabel(value: string): string {
-  if (value === "MELHOR_ENVIO") return "Melhor Envio";
+  if (value === "MELHOR_ENVIO") return "Melhor Envio / Melhor Rastreio";
   if (value === "CORREIOS") return "Correios";
   return value;
 }

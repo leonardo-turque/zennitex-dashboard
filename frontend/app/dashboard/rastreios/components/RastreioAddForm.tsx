@@ -92,7 +92,7 @@ export function RastreioAddForm() {
             }
             disabled={pending}
           >
-            <option value="MELHOR_ENVIO">Melhor Envio</option>
+            <option value="MELHOR_ENVIO">Melhor Envio / Melhor Rastreio</option>
             <option value="CORREIOS">Correios</option>
           </select>
         </label>
@@ -104,7 +104,7 @@ export function RastreioAddForm() {
             onChange={(e) => setCodigoRastreio(e.target.value)}
             placeholder={
               transportadora === "MELHOR_ENVIO"
-                ? "UUID da etiqueta ou código ME…"
+                ? "Ex.: AP…BR, LGI-…, BUS-… ou UUID"
                 : "Ex.: AA123456789BR"
             }
             required

@@ -28,7 +28,7 @@ function formatDate(value: string | null | undefined): string {
 }
 
 function carrierLabel(value: string): string {
-  if (value === "MELHOR_ENVIO") return "Melhor Envio";
+  if (value === "MELHOR_ENVIO") return "Melhor Envio / Melhor Rastreio";
   if (value === "CORREIOS") return "Correios";
   return value;
 }
@@ -125,10 +125,25 @@ export default async function RastreioDetailPage({ params }: PageProps) {
                 Atualizado via API {carrierLabel(pedido.transportadora)}
               </p>
             </div>
-            <p className="rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-medium text-teal-800">
-              {tracking.statusLabel || tracking.status || "—"}
+            <p
+              className={
+                tracking.status === "unavailable"
+                  ? "rounded-lg bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900"
+                  : "rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-medium text-teal-800"
+              }
+            >
+              {tracking.status === "unavailable"
+                ? "Indisponível na API"
+                : tracking.statusLabel || tracking.status || "—"}
             </p>
           </div>
+
+          {tracking.status === "unavailable" ? (
+            <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50/80 px-4 py-3 text-sm text-amber-950">
+              {tracking.statusLabel ||
+                "Não foi possível obter o status ao vivo na transportadora. O pedido cadastrado continua disponível."}
+            </p>
+          ) : null}
 
           <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-50 px-4 py-3">

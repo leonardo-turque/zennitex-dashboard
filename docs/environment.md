@@ -25,9 +25,8 @@ Exemplo versionado: [`frontend/.env.example`](../frontend/.env.example)
 | `POSTGRES_HISTORICO_URL` | Postgres histórico/bloqueio |
 | `MONGO_*` | MongoDB |
 | `PUBLIC_APP_BASE_URL` | Base dos links `/r/...` |
-| `MELHOR_ENVIO_ACCESS_TOKEN` | OAuth Melhor Envio |
+| `MELHOR_ENVIO_ACCESS_TOKEN` | OAuth Melhor Envio (API fixa em produção) |
 | `MELHOR_ENVIO_USER_AGENT` | App + e-mail (obrigatório pela API) |
-| `MELHOR_ENVIO_BASE_URL` | Prod ou sandbox |
 | `CORREIOS_USUARIO` / `CORREIOS_CODIGO_ACESSO` | CWS (opcional) |
 | `SPRING_PROFILES_ACTIVE` | `local` (dev) / `prod` (Docker) |
 
