@@ -54,7 +54,6 @@ application:
   public-app-base-url: ${PUBLIC_APP_BASE_URL:http://localhost:3000}
   tracking:
     melhor-envio:
-      base-url: ${MELHOR_ENVIO_BASE_URL:https://melhorenvio.com.br}
       access-token: ${MELHOR_ENVIO_ACCESS_TOKEN:}
       user-agent: ${MELHOR_ENVIO_USER_AGENT:Zennitex Dashboard (contato@zennitex.local)}
     correios:

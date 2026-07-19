@@ -34,8 +34,8 @@ application:
   public-app-base-url: http://localhost:3000
   tracking:
     melhor-envio:
-      base-url: https://melhorenvio.com.br
       # OAuth access_token com scope shipping-tracking (e orders-read para search)
+      # API sempre em produção: https://melhorenvio.com.br
       access-token: CHANGE_ME_MELHOR_ENVIO_ACCESS_TOKEN
       user-agent: Zennitex Dashboard (contato@empresa.com)
     correios:

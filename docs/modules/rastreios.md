@@ -9,13 +9,17 @@ Tabela JPA `rastreios` (database `zennitex_dashboard`):
 
 ## Integrações
 
-### Melhor Envio (prioridade / configurado)
+### Melhor Envio / Melhor Rastreio
 
-1. Se o código não for UUID → `GET /api/v2/me/orders/search?q=`
-2. Status → `POST /api/v2/me/shipment/tracking` com `orders: [uuid]`
-3. Link público ME: `https://www.melhorrastreio.com.br/rastreio/{codigo}`
+1. **Conta (opcional)** — se houver `MELHOR_ENVIO_ACCESS_TOKEN`:
+   - `GET /api/v2/me/orders/search?q=` (UUID, protocolo ou tracking da loja)
+   - `POST /api/v2/me/shipment/tracking` com UUID da etiqueta
+2. **Fallback público** — Melhor Rastreio GraphQL por código de rastreio
+   (`AP…BR` Correios, `LGI-…` Loggi, `BUS-…` Buslog, etc.)
+3. Link público: `https://melhorrastreio.com.br/app/{transportadora}/{codigo}`
 
-Requer `MELHOR_ENVIO_ACCESS_TOKEN` + `MELHOR_ENVIO_USER_AGENT`.
+Token OAuth só é necessário para etiquetas da **sua** conta Melhor Envio.
+Códigos públicos (como no site Melhor Rastreio) usam o fallback.
 
 ### Correios (opcional)
 

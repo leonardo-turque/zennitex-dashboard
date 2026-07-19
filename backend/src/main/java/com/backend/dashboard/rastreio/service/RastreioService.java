@@ -91,7 +91,8 @@ public class RastreioService {
 	public RastreioDetail detail(String instancia, UUID id) {
 		RastreioPedido pedido = repository.findByIdAndInstancia(id, instancia)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
-		TrackingSnapshot tracking = fetchTracking(pedido);
+		// Não falha a página se a API da transportadora estiver indisponível / sem match
+		TrackingSnapshot tracking = fetchTrackingSafe(pedido);
 		repository.save(pedido);
 		return new RastreioDetail(toSummary(pedido), tracking);
 	}
