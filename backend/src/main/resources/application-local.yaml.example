@@ -1,0 +1,46 @@
+# Copie para application-local.yaml (gitignored) e preencha os valores.
+# Nunca commite credenciais reais.
+
+server:
+  port: 8080
+
+spring:
+  mongodb:
+    host: 127.0.0.1
+    port: 27017
+    database: zennitex_dashboard
+    username: mongodb
+    password: change-me
+    authentication-database: admin
+
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:5432/zennitex_dashboard
+    username: postgres
+    password: change-me
+    driver-class-name: org.postgresql.Driver
+
+application:
+  security:
+    jwt:
+      # Base64, mínimo 256 bits — gere um valor próprio
+      secret-key: CHANGE_ME_BASE64_SECRET_KEY_AT_LEAST_32_BYTES
+      expiration: 86400000
+  datasource:
+    postgres:
+      url: jdbc:postgresql://127.0.0.1:5432/postgres
+      username: postgres
+      password: change-me
+      driver-class-name: org.postgresql.Driver
+  public-app-base-url: http://localhost:3000
+  tracking:
+    melhor-envio:
+      base-url: https://melhorenvio.com.br
+      # OAuth access_token com scope shipping-tracking (e orders-read para search)
+      access-token: CHANGE_ME_MELHOR_ENVIO_ACCESS_TOKEN
+      user-agent: Zennitex Dashboard (contato@empresa.com)
+    correios:
+      # Opcional — API SRO exige usuário Meu Correios + código de acesso CWS
+      token-base-url: https://api.correios.com.br/token
+      rastro-base-url: https://api.correios.com.br/srorastro
+      usuario: ""
+      codigo-acesso: ""
