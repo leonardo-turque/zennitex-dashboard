@@ -9,6 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -25,14 +27,15 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Cliente Melhor Envio — docs oficiais:
- * <ul>
- *   <li>POST /api/v2/me/shipment/tracking — status por UUID da etiqueta</li>
- *   <li>GET /api/v2/me/orders/search?q= — resolve UUID a partir do código de rastreio</li>
- * </ul>
+ * Integração Melhor Envio + Melhor Rastreio:
+ * <ol>
+ *   <li>API da conta (etiqueta UUID / protocolo / tracking da loja)</li>
+ *   <li>Fallback público Melhor Rastreio por código (AP…, LGI-…, BUS-…)</li>
+ * </ol>
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "application.tracking", name = "legacy-apis-enabled", havingValue = "true")
 public class MelhorEnvioTrackingProvider implements TrackingProvider {
 
 	private static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
@@ -41,22 +44,28 @@ public class MelhorEnvioTrackingProvider implements TrackingProvider {
 
 	private final RestClient restClient;
 	private final ObjectMapper objectMapper;
+	private final MelhorRastreioClient melhorRastreioClient;
 	private final String accessToken;
 	private final String userAgent;
-	private final boolean enabled;
+	private final boolean accountApiEnabled;
 
 	public MelhorEnvioTrackingProvider(
 			ObjectMapper objectMapper,
-			@Value("${application.tracking.melhor-envio.base-url:https://melhorenvio.com.br}") String baseUrl,
+			MelhorRastreioClient melhorRastreioClient,
 			@Value("${application.tracking.melhor-envio.access-token:}") String accessToken,
 			@Value("${application.tracking.melhor-envio.user-agent:Zennitex Dashboard (dev@zennitex.local)}") String userAgent
 	) {
 		this.objectMapper = objectMapper;
+		this.melhorRastreioClient = melhorRastreioClient;
 		this.accessToken = accessToken == null ? "" : accessToken.trim();
 		this.userAgent = userAgent;
-		this.enabled = StringUtils.hasText(this.accessToken);
+		this.accountApiEnabled = StringUtils.hasText(this.accessToken);
+		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+		requestFactory.setConnectTimeout(8_000);
+		requestFactory.setReadTimeout(15_000);
 		this.restClient = RestClient.builder()
-				.baseUrl(baseUrl.replaceAll("/$", ""))
+				.baseUrl("https://melhorenvio.com.br")
+				.requestFactory(requestFactory)
 				.build();
 	}
 
@@ -67,13 +76,27 @@ public class MelhorEnvioTrackingProvider implements TrackingProvider {
 
 	@Override
 	public TrackingSnapshot fetch(RastreioPedido pedido) {
-		if (!enabled) {
-			throw new ResponseStatusException(
-					HttpStatus.SERVICE_UNAVAILABLE,
-					"Melhor Envio não configurado: defina application.tracking.melhor-envio.access-token"
-			);
+		String codigo = pedido.getCodigoRastreio() == null ? "" : pedido.getCodigoRastreio().trim();
+
+		if (accountApiEnabled) {
+			try {
+				return fetchFromAccountApi(pedido);
+			} catch (ResponseStatusException ex) {
+				if (ex.getStatusCode() != HttpStatus.NOT_FOUND) {
+					log.warn("Melhor Envio conta falhou ({}), tentando Melhor Rastreio: {}",
+							ex.getStatusCode().value(), ex.getReason());
+				} else {
+					log.info("Etiqueta não encontrada na conta ME para {}; consultando Melhor Rastreio", codigo);
+				}
+			} catch (Exception ex) {
+				log.warn("Melhor Envio conta falhou, tentando Melhor Rastreio: {}", ex.getMessage());
+			}
 		}
 
+		return melhorRastreioClient.fetchByTrackingCode(codigo);
+	}
+
+	private TrackingSnapshot fetchFromAccountApi(RastreioPedido pedido) {
 		String orderId = resolveOrderId(pedido);
 		JsonNode trackingNode = fetchTrackingByOrderId(orderId);
 
@@ -99,7 +122,7 @@ public class MelhorEnvioTrackingProvider implements TrackingProvider {
 		));
 
 		String trackingUrl = StringUtils.hasText(trackingCode)
-				? "https://www.melhorrastreio.com.br/rastreio/" + trackingCode
+				? MelhorRastreioCarrierMatcher.publicUrl(trackingCode)
 				: null;
 
 		if (StringUtils.hasText(orderId) && !orderId.equals(pedido.getProviderOrderId())) {
@@ -132,19 +155,22 @@ public class MelhorEnvioTrackingProvider implements TrackingProvider {
 			String body = restClient.get()
 					.uri(uriBuilder -> uriBuilder.path("/api/v2/me/orders/search").queryParam("q", codigo).build())
 					.accept(MediaType.APPLICATION_JSON)
+					.header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
 					.header("Authorization", "Bearer " + accessToken)
 					.header("User-Agent", userAgent)
 					.retrieve()
 					.body(String.class);
 
 			JsonNode root = objectMapper.readTree(body == null ? "[]" : body);
-			if (!root.isArray() || root.isEmpty()) {
+			JsonNode first = firstSearchHit(root);
+			if (first == null) {
+				log.warn("Melhor Envio search vazio para q={} body={}", codigo, body);
 				throw new ResponseStatusException(
 						HttpStatus.NOT_FOUND,
-						"Etiqueta Melhor Envio não encontrada para: " + codigo
+						"Etiqueta não encontrada na conta Melhor Envio do token para: " + codigo
 				);
 			}
-			String id = root.get(0).path("id").asText(null);
+			String id = first.path("id").asText(null);
 			if (!StringUtils.hasText(id)) {
 				throw new ResponseStatusException(
 						HttpStatus.BAD_GATEWAY,
@@ -163,6 +189,25 @@ public class MelhorEnvioTrackingProvider implements TrackingProvider {
 		} catch (Exception ex) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Falha ao consultar Melhor Envio: " + ex.getMessage());
 		}
+	}
+
+	private static JsonNode firstSearchHit(JsonNode root) {
+		if (root == null || root.isNull()) {
+			return null;
+		}
+		if (root.isArray()) {
+			return root.isEmpty() ? null : root.get(0);
+		}
+		for (String key : List.of("data", "items", "orders")) {
+			JsonNode nested = root.get(key);
+			if (nested != null && nested.isArray() && !nested.isEmpty()) {
+				return nested.get(0);
+			}
+		}
+		if (root.hasNonNull("id")) {
+			return root;
+		}
+		return null;
 	}
 
 	private JsonNode fetchTrackingByOrderId(String orderId) {

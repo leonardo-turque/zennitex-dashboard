@@ -10,12 +10,20 @@
 
 - JWT em cookie httpOnly (`zennitex_auth_token`) no browser
 - Middleware Next protege `/dashboard/**`
-- Spring: tudo autenticado exceto `/api/v1/auth/**` e `/api/v1/public/**`
+- Spring: autenticado exceto `/api/v1/auth/**`, `/api/v1/public/**`, `/actuator/health`
 
-## APIs públicas de rastreio
+## APIs públicas de rastreio (n8n)
 
-`GET /api/v1/public/rastreios` exige `cpf` + `instancia` (não é anônimo sem contexto).  
-Não expõe dados de outras instancias. Considere rate-limit / API key em produção se a exposição crescer.
+| Rota | Params | Métodos |
+|------|--------|---------|
+| `/api/v1/public/rastreios/lookup` | `codigo` (aliases: `codigoRastreio`, `trackingCode`, `code`) | GET, POST |
+| `/api/v1/public/rastreios` | `cpf` (+ `instancia`, default `Clicars`) | GET, POST |
+| `/api/v1/public/rastreios/by-instancia` | `instancia` (+ `codigo` opcional) | GET, POST |
+| `/api/v1/public/rastreios/share/{token}` | path | GET |
+
+Sem JWT. Query **ou** JSON body. `cpf` sempre como string. Em produção, considere rate-limit ou API key se a exposição crescer.
+
+Se o n8n AI Agent mandar literal `{$fromAI(...)}`, a API responde 400 explicando o misconfig do tool.
 
 ## GitHub
 

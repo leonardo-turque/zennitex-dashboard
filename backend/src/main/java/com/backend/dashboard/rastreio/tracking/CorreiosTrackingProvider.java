@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
@@ -17,22 +18,26 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Cliente Correios SRO (Rastro v1) — autenticação via API Token.
- * Docs: POST /token/v1/autentica + GET /srorastro/v1/objetos/{codigo}?resultado=T
+ * Correios SRO oficial + fallback Melhor Rastreio (quando CWS API 87 está restrita / 403).
  */
 @Slf4j
 @Component
+@ConditionalOnProperty(prefix = "application.tracking", name = "legacy-apis-enabled", havingValue = "true")
 public class CorreiosTrackingProvider implements TrackingProvider {
 
 	private final ObjectMapper objectMapper;
 	private final RestClient tokenClient;
 	private final RestClient rastroClient;
+	private final MelhorRastreioClient melhorRastreioClient;
 	private final String usuario;
 	private final String codigoAcesso;
 	private final boolean enabled;
@@ -40,12 +45,14 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 
 	public CorreiosTrackingProvider(
 			ObjectMapper objectMapper,
+			MelhorRastreioClient melhorRastreioClient,
 			@Value("${application.tracking.correios.token-base-url:https://api.correios.com.br/token}") String tokenBaseUrl,
 			@Value("${application.tracking.correios.rastro-base-url:https://api.correios.com.br/srorastro}") String rastroBaseUrl,
 			@Value("${application.tracking.correios.usuario:}") String usuario,
 			@Value("${application.tracking.correios.codigo-acesso:}") String codigoAcesso
 	) {
 		this.objectMapper = objectMapper;
+		this.melhorRastreioClient = melhorRastreioClient;
 		this.usuario = usuario == null ? "" : usuario.trim();
 		this.codigoAcesso = codigoAcesso == null ? "" : codigoAcesso.trim();
 		this.enabled = StringUtils.hasText(this.usuario) && StringUtils.hasText(this.codigoAcesso);
@@ -60,16 +67,44 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 
 	@Override
 	public TrackingSnapshot fetch(RastreioPedido pedido) {
-		if (!enabled) {
-			throw new ResponseStatusException(
-					HttpStatus.SERVICE_UNAVAILABLE,
-					"Correios não configurado: defina application.tracking.correios.usuario e codigo-acesso"
-			);
+		String codigo = pedido.getCodigoRastreio().trim().toUpperCase();
+
+		if (enabled) {
+			try {
+				return fetchOfficial(codigo);
+			} catch (ResponseStatusException ex) {
+				log.warn("Correios SRO falhou ({}), fallback Melhor Rastreio: {}",
+						ex.getStatusCode().value(), ex.getReason());
+			} catch (Exception ex) {
+				log.warn("Correios SRO falhou, fallback Melhor Rastreio: {}", ex.getMessage());
+			}
+		} else {
+			log.info("Correios CWS não configurado; usando Melhor Rastreio para {}", codigo);
 		}
 
-		String codigo = pedido.getCodigoRastreio().trim().toUpperCase();
-		String bearer = obtainToken();
+		TrackingSnapshot fallback = melhorRastreioClient.fetchByTrackingCode(codigo);
+		if (fallback != null && !"unavailable".equalsIgnoreCase(fallback.status())) {
+			return fallback;
+		}
+		String publicUrl = "https://rastreamento.correios.com.br/app/index.php?objeto=" + codigo;
+		String reason = enabled
+				? "API Correios SRO restrita neste CNPJ (GTW-012 / API 87). Contrate SRO no portal ou use o link público. Melhor Rastreio ainda sem eventos."
+				: "Correios CWS não configurado e Melhor Rastreio sem eventos ainda.";
+		return new TrackingSnapshot(
+				"unavailable",
+				reason,
+				codigo,
+				publicUrl,
+				null,
+				null,
+				null,
+				List.of(),
+				"correios_fallback"
+		);
+	}
 
+	private TrackingSnapshot fetchOfficial(String codigo) {
+		String bearer = obtainToken();
 		try {
 			String body = rastroClient.get()
 					.uri(uriBuilder -> uriBuilder
@@ -88,6 +123,11 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 			}
 
 			JsonNode objeto = objetos.get(0);
+			// Mensagem de erro no objeto (ex.: código inválido)
+			if (objeto.has("mensagem") && !objeto.path("eventos").isArray()) {
+				throw new ResponseStatusException(HttpStatus.NOT_FOUND, objeto.path("mensagem").asText("Objeto sem eventos"));
+			}
+
 			List<TrackingEvent> events = new ArrayList<>();
 			JsonNode eventos = objeto.path("eventos");
 			if (eventos.isArray()) {
@@ -135,7 +175,7 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 			log.error("Correios rastro failed: {} {}", ex.getStatusCode(), ex.getResponseBodyAsString());
 			throw new ResponseStatusException(
 					HttpStatus.BAD_GATEWAY,
-					"Falha ao consultar Correios: " + ex.getStatusCode().value()
+					"Falha ao consultar Correios: " + ex.getStatusCode().value() + " " + shortBody(ex.getResponseBodyAsString())
 			);
 		} catch (Exception ex) {
 			throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Falha ao consultar Correios: " + ex.getMessage());
@@ -163,10 +203,11 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 			JsonNode root = objectMapper.readTree(body == null ? "{}" : body);
 			String token = root.path("token").asText(null);
 			String expiraEm = root.path("expiraEm").asText(null);
+			String zoneOffset = root.path("zoneOffset").asText("-03:00");
 			if (!StringUtils.hasText(token)) {
 				throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Correios não retornou token");
 			}
-			Instant exp = parseInstant(expiraEm);
+			Instant exp = parseInstantWithOffset(expiraEm, zoneOffset);
 			if (exp == null) {
 				exp = Instant.now().plusSeconds(3500);
 			}
@@ -185,6 +226,23 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 		}
 	}
 
+	private static Instant parseInstantWithOffset(String value, String zoneOffset) {
+		if (!StringUtils.hasText(value)) {
+			return null;
+		}
+		Instant parsed = parseInstant(value);
+		if (parsed != null) {
+			return parsed;
+		}
+		try {
+			LocalDateTime ldt = LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+			ZoneOffset offset = ZoneOffset.of(StringUtils.hasText(zoneOffset) ? zoneOffset : "-03:00");
+			return ldt.toInstant(offset);
+		} catch (Exception ex) {
+			return null;
+		}
+	}
+
 	private static Instant parseInstant(String value) {
 		if (!StringUtils.hasText(value)) {
 			return null;
@@ -192,12 +250,24 @@ public class CorreiosTrackingProvider implements TrackingProvider {
 		try {
 			return Instant.parse(value);
 		} catch (Exception ex) {
-			return null;
+			try {
+				return LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+						.toInstant(ZoneOffset.of("-03:00"));
+			} catch (Exception ex2) {
+				return null;
+			}
 		}
 	}
 
 	private static String nonBlank(String value) {
 		return StringUtils.hasText(value) ? value : "";
+	}
+
+	private static String shortBody(String body) {
+		if (!StringUtils.hasText(body)) {
+			return "";
+		}
+		return body.length() > 180 ? body.substring(0, 180) : body;
 	}
 
 	private record CachedToken(String token, Instant expiresAt) {

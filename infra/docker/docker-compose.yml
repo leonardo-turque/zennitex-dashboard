@@ -1,11 +1,11 @@
 # Zennitex Dashboard — stack de aplicação
-# Bancos (Postgres/Mongo) são externos; configure via .env
+# Bancos (Postgres dashboard + Postgres historico) são externos via .env
 #
 # Uso:
 #   cp infra/docker/.env.example infra/docker/.env
 #   docker compose -f infra/docker/docker-compose.yml --env-file infra/docker/.env up --build
 
-name: zennitex-dashboard
+name: zennitex-dashboard-app
 
 services:
   backend:
@@ -16,7 +16,7 @@ services:
     container_name: zennitex-backend
     restart: unless-stopped
     ports:
-      - "${BACKEND_PORT:-8080}:8080"
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SERVER_PORT: "8080"
@@ -26,13 +26,15 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       POSTGRES_HISTORICO_URL: ${POSTGRES_HISTORICO_URL}
-      MONGO_HOST: ${MONGO_HOST}
-      MONGO_PORT: ${MONGO_PORT:-27017}
-      MONGO_DATABASE: ${MONGO_DATABASE:-zennitex_dashboard}
-      MONGO_USERNAME: ${MONGO_USERNAME}
-      MONGO_PASSWORD: ${MONGO_PASSWORD}
-      MONGO_AUTH_DATABASE: ${MONGO_AUTH_DATABASE:-admin}
       PUBLIC_APP_BASE_URL: ${PUBLIC_APP_BASE_URL:-http://localhost:3000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-deepseek/deepseek-v4-flash}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-https://api.firecrawl.dev}
+      FIRECRAWL_ON_UNAVAILABLE_ONLY: ${FIRECRAWL_ON_UNAVAILABLE_ONLY:-true}
+      TRACKING_AI_ENABLED: ${TRACKING_AI_ENABLED:-true}
+      TRACKING_LEGACY_APIS_ENABLED: ${TRACKING_LEGACY_APIS_ENABLED:-false}
       MELHOR_ENVIO_BASE_URL: ${MELHOR_ENVIO_BASE_URL:-https://melhorenvio.com.br}
       MELHOR_ENVIO_ACCESS_TOKEN: ${MELHOR_ENVIO_ACCESS_TOKEN:-}
       MELHOR_ENVIO_USER_AGENT: ${MELHOR_ENVIO_USER_AGENT:-Zennitex Dashboard (contato@zennitex.local)}
@@ -41,12 +43,14 @@ services:
       CORREIOS_TOKEN_BASE_URL: ${CORREIOS_TOKEN_BASE_URL:-https://api.correios.com.br/token}
       CORREIOS_RASTRO_BASE_URL: ${CORREIOS_RASTRO_BASE_URL:-https://api.correios.com.br/srorastro}
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=75.0}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
       interval: 30s
       timeout: 5s
       retries: 5
-      start_period: 60s
+      start_period: 90s
     networks:
       - zennitex
 
@@ -61,18 +65,19 @@ services:
     container_name: zennitex-frontend
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://backend:8080}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
     networks:
       - zennitex
 
 networks:
   zennitex:
-    driver: bridge
+    name: zennitex-net

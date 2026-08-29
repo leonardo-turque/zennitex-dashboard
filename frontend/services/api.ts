@@ -1,5 +1,8 @@
+/** Server (Docker): API_INTERNAL_URL=http://backend:8080. Browser: NEXT_PUBLIC_API_URL. */
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+  process.env.API_INTERNAL_URL?.trim() ||
+  process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  "http://localhost:8080";
 
 /** Prefixo definitivo de todas as rotas da API Spring Boot. */
 const API_PREFIX = "/api/v1";

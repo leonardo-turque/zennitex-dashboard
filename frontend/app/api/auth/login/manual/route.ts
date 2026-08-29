@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ApiError, loginManual } from "@/services/api";
 import { AUTH_TOKEN_COOKIE } from "@/services/auth-storage";
+import { canonicalizeInstancia } from "@/lib/instancia";
 
 type ManualLoginBody = {
   email?: string;
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   const email = body.email?.trim() ?? "";
-  const instancia = body.instancia?.trim() ?? "";
+  const instancia = canonicalizeInstancia(body.instancia ?? "");
 
   if (!email || !instancia) {
     return NextResponse.json(

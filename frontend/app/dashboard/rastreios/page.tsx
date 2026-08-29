@@ -13,7 +13,7 @@ export default async function RastreiosPage() {
     <div>
       <DashboardHeader
         title="Rastreios"
-        description="Gerencie pedidos por CPF e acompanhe status Melhor Envio ou Correios."
+        description="Cadastre pelo código de rastreio. Consulta Melhor Rastreio (+ Firecrawl/AI quando configurado)."
       />
 
       <div className="space-y-6">

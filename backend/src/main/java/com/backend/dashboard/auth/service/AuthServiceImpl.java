@@ -3,6 +3,7 @@ package com.backend.dashboard.auth.service;
 import com.backend.dashboard.auth.dto.AuthRequestDTO;
 import com.backend.dashboard.auth.dto.AuthResponseDTO;
 import com.backend.dashboard.auth.dto.GoogleAuthRequestDTO;
+import com.backend.dashboard.common.InstanciaNormalizer;
 import com.backend.dashboard.security.JwtService;
 import com.backend.dashboard.user.entity.User;
 import com.backend.dashboard.user.repository.UserRepository;
@@ -36,7 +37,7 @@ public class AuthServiceImpl implements AuthService {
 		}
 
 		String email = request.getEmail().trim();
-		String instancia = request.getInstancia().trim();
+		String instancia = InstanciaNormalizer.canonicalize(request.getInstancia());
 		log.info("Buscando usuário por email={} e instancia={}", email, instancia);
 
 		Optional<User> userOptional = userRepository.findByEmailAndInstancia(email, instancia);
@@ -50,8 +51,9 @@ public class AuthServiceImpl implements AuthService {
 		}
 
 		User user = userOptional.get();
-		log.info("Usuário encontrado após SELECT - email={}, instancia={}", user.getEmail(), user.getInstancia());
-		return issueToken(user.getEmail(), user.getInstancia());
+		String canonical = InstanciaNormalizer.canonicalize(user.getInstancia());
+		log.info("Usuário encontrado após SELECT - email={}, instancia={}", user.getEmail(), canonical);
+		return issueToken(user.getEmail(), canonical);
 	}
 
 	@Override
@@ -80,8 +82,9 @@ public class AuthServiceImpl implements AuthService {
 		}
 
 		User user = userOptional.get();
-		log.info("Usuário encontrado após SELECT - email={}, instancia={}", user.getEmail(), user.getInstancia());
-		return issueToken(user.getEmail(), user.getInstancia());
+		String canonical = InstanciaNormalizer.canonicalize(user.getInstancia());
+		log.info("Usuário encontrado após SELECT - email={}, instancia={}", user.getEmail(), canonical);
+		return issueToken(user.getEmail(), canonical);
 	}
 
 	private AuthResponseDTO issueToken(String email, String instancia) {
