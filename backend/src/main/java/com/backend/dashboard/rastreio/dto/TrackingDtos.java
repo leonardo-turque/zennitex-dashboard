@@ -26,8 +26,32 @@ public final class TrackingDtos {
 			Instant deliveredAt,
 			Instant estimatedDelivery,
 			List<TrackingEvent> events,
-			String providerRawHint
+			String providerRawHint,
+			String aiInsight,
+			String enrichmentSource
 	) {
+		public TrackingSnapshot(
+				String status,
+				String statusLabel,
+				String trackingCode,
+				String trackingUrl,
+				Instant postedAt,
+				Instant deliveredAt,
+				Instant estimatedDelivery,
+				List<TrackingEvent> events,
+				String providerRawHint
+		) {
+			this(status, statusLabel, trackingCode, trackingUrl, postedAt, deliveredAt,
+					estimatedDelivery, events, providerRawHint, null, null);
+		}
+
+		public TrackingSnapshot withAi(String insight, String source) {
+			return new TrackingSnapshot(
+					status, statusLabel, trackingCode, trackingUrl,
+					postedAt, deliveredAt, estimatedDelivery, events, providerRawHint,
+					insight, source
+			);
+		}
 	}
 
 	public record RastreioSummary(
@@ -65,6 +89,22 @@ public final class TrackingDtos {
 			String cpf,
 			String instancia,
 			List<PublicPedidoItem> pedidos
+	) {
+	}
+
+	/** Body JSON opcional para n8n (POST) — aliases aceitos no controller. */
+	public record PublicByCpfBody(
+			String cpf,
+			String documento,
+			String instancia
+	) {
+	}
+
+	public record PublicLookupBody(
+			String codigo,
+			String codigoRastreio,
+			String trackingCode,
+			String code
 	) {
 	}
 

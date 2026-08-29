@@ -51,7 +51,7 @@ export type ActionResult = { ok: boolean; message?: string; id?: string };
 export async function createRastreio(input: {
   cpf: string;
   clienteNome: string;
-  transportadora: Transportadora;
+  transportadora: Transportadora | string;
   codigoRastreio: string;
   produtoNome: string;
 }): Promise<ActionResult> {

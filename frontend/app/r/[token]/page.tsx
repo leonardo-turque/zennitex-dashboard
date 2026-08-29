@@ -1,7 +1,10 @@
 import { ExternalLink } from "lucide-react";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "http://localhost:8080";
+const API_BASE = (
+  process.env.API_INTERNAL_URL?.trim() ||
+  process.env.NEXT_PUBLIC_API_URL?.trim() ||
+  "http://localhost:8080"
+).replace(/\/$/, "");
 
 type TrackingEvent = {
   codigo?: string | null;
@@ -28,6 +31,8 @@ type Detail = {
     deliveredAt?: string | null;
     estimatedDelivery?: string | null;
     events?: TrackingEvent[];
+    aiInsight?: string | null;
+    enrichmentSource?: string | null;
   };
 };
 
@@ -121,6 +126,17 @@ export default async function PublicRastreioPage({ params }: PageProps) {
               {carrierLabel(pedido.transportadora)} · {pedido.codigoRastreio}
             </p>
           </div>
+
+          {tracking.aiInsight ? (
+            <div className="mt-5 rounded-xl border border-teal-100 bg-teal-50/70 px-4 py-3">
+              <p className="text-xs font-medium tracking-wide text-teal-700 uppercase">
+                Resumo
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-teal-950">
+                {tracking.aiInsight}
+              </p>
+            </div>
+          ) : null}
 
           <dl className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-50 px-4 py-3">

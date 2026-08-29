@@ -10,7 +10,7 @@ export function RastreioAddForm() {
   const [cpf, setCpf] = useState("");
   const [clienteNome, setClienteNome] = useState("");
   const [transportadora, setTransportadora] =
-    useState<Transportadora>("MELHOR_ENVIO");
+    useState<Transportadora | "AUTO">("AUTO");
   const [codigoRastreio, setCodigoRastreio] = useState("");
   const [produtoNome, setProdutoNome] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +24,7 @@ export function RastreioAddForm() {
       const result = await createRastreio({
         cpf,
         clienteNome,
-        transportadora,
+        transportadora: transportadora === "AUTO" ? "" : transportadora,
         codigoRastreio,
         produtoNome,
       });
@@ -36,6 +36,7 @@ export function RastreioAddForm() {
       setClienteNome("");
       setCodigoRastreio("");
       setProdutoNome("");
+      setTransportadora("AUTO");
       if (result.id) {
         router.push(`/dashboard/rastreios/${result.id}`);
       } else {
@@ -56,7 +57,8 @@ export function RastreioAddForm() {
         Novo pedido
       </h2>
       <p className="mt-1 text-sm text-slate-500">
-        Informe o cliente, a transportadora e o código/token de rastreio.
+        Informe o cliente e o código de rastreio. A consulta usa Melhor Rastreio
+        (sem APIs Melhor Envio/Correios).
       </p>
 
       <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -83,30 +85,27 @@ export function RastreioAddForm() {
           />
         </label>
         <label className="block text-sm font-medium text-slate-700">
-          Transportadora
+          Transportadora (opcional)
           <select
             className={fieldClass}
             value={transportadora}
             onChange={(e) =>
-              setTransportadora(e.target.value as Transportadora)
+              setTransportadora(e.target.value as Transportadora | "AUTO")
             }
             disabled={pending}
           >
-            <option value="MELHOR_ENVIO">Melhor Envio</option>
+            <option value="AUTO">Detectar pelo código</option>
+            <option value="MELHOR_ENVIO">Melhor Envio / outras</option>
             <option value="CORREIOS">Correios</option>
           </select>
         </label>
         <label className="block text-sm font-medium text-slate-700">
-          Código / token de rastreio
+          Código de rastreio
           <input
             className={fieldClass}
             value={codigoRastreio}
             onChange={(e) => setCodigoRastreio(e.target.value)}
-            placeholder={
-              transportadora === "MELHOR_ENVIO"
-                ? "UUID da etiqueta ou código ME…"
-                : "Ex.: AA123456789BR"
-            }
+            placeholder="Ex.: AD707622508BR, BUS-…, LGI-…"
             required
             disabled={pending}
           />
@@ -124,7 +123,7 @@ export function RastreioAddForm() {
       </div>
 
       {error ? (
-        <p className="mt-3 text-sm text-red-600" role="alert">
+        <p className="mt-4 text-sm text-red-600" role="alert">
           {error}
         </p>
       ) : null}
@@ -134,7 +133,7 @@ export function RastreioAddForm() {
         disabled={pending}
         className="mt-5 inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-600 px-5 text-sm font-medium text-white transition hover:bg-teal-700 disabled:opacity-60"
       >
-        {pending ? "Salvando…" : "Adicionar pedido"}
+        {pending ? "Salvando…" : "Cadastrar rastreio"}
       </button>
     </form>
   );

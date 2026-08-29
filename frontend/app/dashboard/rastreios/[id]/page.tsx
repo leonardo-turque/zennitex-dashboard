@@ -122,13 +122,25 @@ export default async function RastreioDetailPage({ params }: PageProps) {
                 Status do rastreio
               </h2>
               <p className="mt-1 text-sm text-slate-500">
-                Atualizado via API {carrierLabel(pedido.transportadora)}
+                Consulta via Melhor Rastreio
+                {tracking.enrichmentSource ? ` · ${tracking.enrichmentSource}` : ""}
               </p>
             </div>
             <p className="rounded-lg bg-teal-50 px-3 py-1.5 text-sm font-medium text-teal-800">
               {tracking.statusLabel || tracking.status || "—"}
             </p>
           </div>
+
+          {tracking.aiInsight ? (
+            <div className="mt-5 rounded-xl border border-teal-100 bg-teal-50/60 px-4 py-3">
+              <p className="text-xs font-medium tracking-wide text-teal-700 uppercase">
+                Resumo inteligente
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-teal-950">
+                {tracking.aiInsight}
+              </p>
+            </div>
+          ) : null}
 
           <dl className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-xl bg-slate-50 px-4 py-3">

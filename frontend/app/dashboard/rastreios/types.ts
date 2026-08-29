@@ -18,6 +18,8 @@ export type TrackingSnapshot = {
   estimatedDelivery: string | null;
   events: TrackingEvent[];
   providerRawHint: string | null;
+  aiInsight?: string | null;
+  enrichmentSource?: string | null;
 };
 
 export type RastreioSummary = {

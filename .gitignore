@@ -35,5 +35,9 @@ frontend/next-env.d.ts
 # Docker local overrides
 infra/docker/.env
 
+# WhatsApp API Go — dependência local (fora do GitHub)
+# Mantenha a pasta whatsapp-api/ no disco para o Docker build.
+whatsapp-api/
+
 # OS
 Thumbs.db

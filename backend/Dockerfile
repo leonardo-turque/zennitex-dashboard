@@ -15,13 +15,14 @@ FROM eclipse-temurin:26-jre-jammy AS runtime
 WORKDIR /app
 
 RUN groupadd --system spring && useradd --system --gid spring spring
-USER spring:spring
 
 COPY --from=build /workspace/app.jar /app/app.jar
+RUN chown spring:spring /app/app.jar
 
 ENV SPRING_PROFILES_ACTIVE=prod
 ENV JAVA_OPTS=""
 
+USER spring
 EXPOSE 8080
 
-ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]

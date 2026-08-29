@@ -1,5 +1,8 @@
 package com.backend.dashboard.rastreio.service;
 
+import com.backend.dashboard.common.CpfNormalizer;
+import com.backend.dashboard.common.InstanciaNormalizer;
+import com.backend.dashboard.common.PublicParamResolver;
 import com.backend.dashboard.rastreio.dto.TrackingDtos.CreateRastreioRequest;
 import com.backend.dashboard.rastreio.dto.TrackingDtos.PublicPedidoItem;
 import com.backend.dashboard.rastreio.dto.TrackingDtos.PublicRastreioByCpfResponse;
@@ -9,7 +12,8 @@ import com.backend.dashboard.rastreio.dto.TrackingDtos.RastreioSummary;
 import com.backend.dashboard.rastreio.dto.TrackingDtos.TrackingSnapshot;
 import com.backend.dashboard.rastreio.model.RastreioPedido;
 import com.backend.dashboard.rastreio.repository.RastreioPedidoRepository;
-import com.backend.dashboard.rastreio.tracking.TrackingProvider;
+import com.backend.dashboard.rastreio.tracking.MelhorRastreioCarrierMatcher;
+import com.backend.dashboard.rastreio.tracking.TrackingLookupService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -18,9 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -28,20 +30,17 @@ import java.util.UUID;
 public class RastreioService {
 
 	private final RastreioPedidoRepository repository;
-	private final Map<RastreioPedido.Transportadora, TrackingProvider> providers;
+	private final TrackingLookupService trackingLookupService;
 	private final String publicAppBaseUrl;
 
 	public RastreioService(
 			RastreioPedidoRepository repository,
-			List<TrackingProvider> trackingProviders,
+			TrackingLookupService trackingLookupService,
 			@Value("${application.public-app-base-url:http://localhost:3000}") String publicAppBaseUrl
 	) {
 		this.repository = repository;
+		this.trackingLookupService = trackingLookupService;
 		this.publicAppBaseUrl = publicAppBaseUrl.replaceAll("/$", "");
-		this.providers = new EnumMap<>(RastreioPedido.Transportadora.class);
-		for (TrackingProvider provider : trackingProviders) {
-			this.providers.put(provider.supports(), provider);
-		}
 	}
 
 	@Transactional(readOnly = true)
@@ -57,13 +56,17 @@ public class RastreioService {
 	public RastreioSummary create(String instancia, CreateRastreioRequest request) {
 		validateCreate(request);
 
-		String cpf = digitsOnly(request.cpf());
+		String cpf = CpfNormalizer.normalize(request.cpf());
 		if (cpf.length() != 11) {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CPF deve conter 11 dígitos");
 		}
 
-		RastreioPedido.Transportadora transportadora = parseTransportadora(request.transportadora());
-		String codigo = request.codigoRastreio().trim();
+		String codigo = MelhorRastreioCarrierMatcher.normalize(request.codigoRastreio());
+		if (!StringUtils.hasText(codigo)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "codigoRastreio é obrigatório");
+		}
+
+		RastreioPedido.Transportadora transportadora = resolveTransportadora(request.transportadora(), codigo);
 
 		if (repository.existsByInstanciaAndCodigoRastreio(instancia, codigo)) {
 			throw new ResponseStatusException(HttpStatus.CONFLICT, "Já existe pedido com este código nesta instância");
@@ -78,12 +81,9 @@ public class RastreioService {
 				.produtoNome(request.produtoNome().trim())
 				.build();
 
-		if (transportadora == RastreioPedido.Transportadora.MELHOR_ENVIO && looksLikeUuid(codigo)) {
-			entity.setProviderOrderId(codigo);
-		}
-
 		RastreioPedido saved = repository.save(entity);
-		log.info("Rastreio criado id={} instancia={} transportadora={}", saved.getId(), instancia, transportadora);
+		log.info("Rastreio criado id={} instancia={} transportadora={} codigo={}",
+				saved.getId(), instancia, transportadora, codigo);
 		return toSummary(saved);
 	}
 
@@ -113,13 +113,23 @@ public class RastreioService {
 
 	@Transactional(readOnly = true)
 	public PublicRastreioByCpfResponse publicByCpfAndInstancia(String cpfRaw, String instanciaRaw) {
-		if (!StringUtils.hasText(cpfRaw) || !StringUtils.hasText(instanciaRaw)) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cpf e instancia são obrigatórios");
+		PublicParamResolver.requireResolved(cpfRaw, "cpf");
+		if (!StringUtils.hasText(cpfRaw)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cpf é obrigatório");
 		}
-		String cpf = digitsOnly(cpfRaw);
-		String instancia = instanciaRaw.trim();
+		String cpf = CpfNormalizer.normalize(cpfRaw);
 		if (cpf.length() != 11) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "CPF inválido");
+			throw new ResponseStatusException(
+					HttpStatus.BAD_REQUEST,
+					"CPF inválido (recebido='" + truncate(cpfRaw) + "'). Envie 11 dígitos (string, não number)."
+			);
+		}
+
+		String instancia = InstanciaNormalizer.canonicalize(
+				StringUtils.hasText(instanciaRaw) ? instanciaRaw : "Clicars"
+		);
+		if (!StringUtils.hasText(instancia)) {
+			instancia = "Clicars";
 		}
 
 		List<PublicPedidoItem> pedidos = repository.findByInstanciaAndCpfOrderByCreatedAtDesc(instancia, cpf)
@@ -144,24 +154,104 @@ public class RastreioService {
 		return new PublicRastreioByCpfResponse(cpf, instancia, pedidos);
 	}
 
-	private TrackingSnapshot fetchTracking(RastreioPedido pedido) {
-		TrackingProvider provider = providers.get(pedido.getTransportadora());
-		if (provider == null) {
-			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transportadora não suportada");
+	private static String truncate(String raw) {
+		if (raw == null) {
+			return "";
 		}
-		return provider.fetch(pedido);
+		String t = raw.trim();
+		return t.length() > 80 ? t.substring(0, 80) + "…" : t;
+	}
+
+	/**
+	 * Lookup ao vivo por código (n8n / IA). Não exige pedido cadastrado.
+	 */
+	@Transactional(readOnly = true)
+	public TrackingSnapshot publicLookupByCodigo(String codigoRaw) {
+		PublicParamResolver.requireResolved(codigoRaw, "codigo");
+		String codigo = MelhorRastreioCarrierMatcher.normalize(codigoRaw);
+		if (!StringUtils.hasText(codigo)) {
+			throw new ResponseStatusException(
+					HttpStatus.BAD_REQUEST,
+					"codigo é obrigatório. Envie ?codigo=... (GET) ou JSON {\"codigo\":\"...\"} (POST)."
+			);
+		}
+		try {
+			return trackingLookupService.lookupByCodigo(codigo);
+		} catch (Exception ex) {
+			log.warn("Lookup público falhou para {}: {}", codigo, ex.getMessage());
+			String url = MelhorRastreioCarrierMatcher.publicUrl(codigo);
+			return new TrackingSnapshot(
+					"unavailable",
+					ex.getMessage() != null ? ex.getMessage() : "Rastreio indisponível no momento",
+					codigo,
+					url,
+					null,
+					null,
+					null,
+					List.of(),
+					"error"
+			);
+		}
+	}
+
+	/**
+	 * Pedidos cadastrados na instância filtrados por código (opcional) — útil no n8n.
+	 */
+	@Transactional(readOnly = true)
+	public PublicRastreioByCpfResponse publicByInstanciaAndCodigo(String instanciaRaw, String codigoRaw) {
+		PublicParamResolver.requireResolved(instanciaRaw, "instancia");
+		PublicParamResolver.requireResolved(codigoRaw, "codigo");
+		if (!StringUtils.hasText(instanciaRaw)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "instancia é obrigatória");
+		}
+		String instancia = InstanciaNormalizer.canonicalize(instanciaRaw);
+		if (!StringUtils.hasText(instancia)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "instancia é obrigatória");
+		}
+		String codigo = MelhorRastreioCarrierMatcher.normalize(codigoRaw);
+		List<RastreioPedido> pedidos;
+		if (StringUtils.hasText(codigo)) {
+			pedidos = repository.findByInstanciaOrderByCreatedAtDesc(instancia).stream()
+					.filter(p -> codigo.equalsIgnoreCase(p.getCodigoRastreio()))
+					.toList();
+		} else {
+			pedidos = repository.findByInstanciaOrderByCreatedAtDesc(instancia);
+		}
+		List<PublicPedidoItem> items = pedidos.stream()
+				.map(pedido -> {
+					TrackingSnapshot tracking = fetchTrackingSafe(pedido);
+					RastreioSummary summary = toSummary(pedido);
+					return new PublicPedidoItem(
+							summary.id(),
+							summary.clienteNome(),
+							summary.transportadora(),
+							summary.codigoRastreio(),
+							summary.produtoNome(),
+							summary.shareToken(),
+							publicAppBaseUrl + summary.sharePath(),
+							summary.sharePath(),
+							tracking
+					);
+				})
+				.toList();
+		return new PublicRastreioByCpfResponse(null, instancia, items);
+	}
+
+	private TrackingSnapshot fetchTracking(RastreioPedido pedido) {
+		return trackingLookupService.lookupByCodigo(pedido.getCodigoRastreio());
 	}
 
 	private TrackingSnapshot fetchTrackingSafe(RastreioPedido pedido) {
 		try {
 			return fetchTracking(pedido);
-		} catch (ResponseStatusException ex) {
-			log.warn("Tracking unavailable for {}: {}", pedido.getId(), ex.getReason());
+		} catch (Exception ex) {
+			log.warn("Tracking unavailable for {}: {}", pedido.getId(), ex.getMessage());
+			String url = MelhorRastreioCarrierMatcher.publicUrl(pedido.getCodigoRastreio());
 			return new TrackingSnapshot(
 					"unavailable",
-					ex.getReason() != null ? ex.getReason() : "Rastreio indisponível no momento",
+					ex.getMessage() != null ? ex.getMessage() : "Rastreio indisponível no momento",
 					pedido.getCodigoRastreio(),
-					null,
+					url,
 					null,
 					null,
 					null,
@@ -190,37 +280,28 @@ public class RastreioService {
 		if (request == null
 				|| !StringUtils.hasText(request.cpf())
 				|| !StringUtils.hasText(request.clienteNome())
-				|| !StringUtils.hasText(request.transportadora())
 				|| !StringUtils.hasText(request.codigoRastreio())
 				|| !StringUtils.hasText(request.produtoNome())) {
 			throw new ResponseStatusException(
 					HttpStatus.BAD_REQUEST,
-					"cpf, clienteNome, transportadora, codigoRastreio e produtoNome são obrigatórios"
+					"cpf, clienteNome, codigoRastreio e produtoNome são obrigatórios"
 			);
 		}
 	}
 
-	private static RastreioPedido.Transportadora parseTransportadora(String raw) {
-		try {
-			return RastreioPedido.Transportadora.valueOf(raw.trim().toUpperCase());
-		} catch (Exception ex) {
-			throw new ResponseStatusException(
-					HttpStatus.BAD_REQUEST,
-					"transportadora deve ser MELHOR_ENVIO ou CORREIOS"
-			);
+	private static RastreioPedido.Transportadora resolveTransportadora(String raw, String codigo) {
+		if (StringUtils.hasText(raw)) {
+			try {
+				return RastreioPedido.Transportadora.valueOf(raw.trim().toUpperCase());
+			} catch (Exception ignored) {
+				// fall through to auto-detect
+			}
 		}
+		String carrier = MelhorRastreioCarrierMatcher.primaryCarrier(codigo);
+		if ("correios".equalsIgnoreCase(carrier)) {
+			return RastreioPedido.Transportadora.CORREIOS;
+		}
+		return RastreioPedido.Transportadora.MELHOR_ENVIO;
 	}
 
-	private static String digitsOnly(String raw) {
-		return raw == null ? "" : raw.replaceAll("\\D", "");
-	}
-
-	private static boolean looksLikeUuid(String value) {
-		try {
-			UUID.fromString(value.trim());
-			return true;
-		} catch (Exception ex) {
-			return false;
-		}
-	}
 }

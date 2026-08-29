@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Divider, GoogleIcon, Input } from "@/components/ui";
 import { ApiError } from "@/services/api";
 import { toUserFacingAuthError } from "@/services/auth-errors";
+import { canonicalizeInstancia } from "@/lib/instancia";
 
 function LoginForm() {
   const router = useRouter();
@@ -27,7 +28,7 @@ function LoginForm() {
     setError(null);
 
     const trimmedEmail = email.trim();
-    const trimmedInstancia = instancia.trim();
+    const trimmedInstancia = canonicalizeInstancia(instancia);
 
     if (!trimmedEmail || !trimmedInstancia) {
       setError("Informe e-mail e instância para continuar.");

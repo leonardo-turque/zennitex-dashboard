@@ -1,5 +1,6 @@
 package com.backend.dashboard.security;
 
+import com.backend.dashboard.common.InstanciaNormalizer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,7 +51,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 			if (!jwtService.isTokenExpired(jwt)
 					&& SecurityContextHolder.getContext().getAuthentication() == null) {
 				String email = jwtService.extractEmail(jwt);
-				String instancia = jwtService.extractInstancia(jwt);
+				String instancia = InstanciaNormalizer.canonicalize(jwtService.extractInstancia(jwt));
 
 				JwtPrincipal principal = new JwtPrincipal(email, instancia);
 				UsernamePasswordAuthenticationToken authentication =
